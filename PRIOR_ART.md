@@ -1,26 +1,27 @@
-# Prior Art Analysis
+# Prior Art and Gap Analysis: flowscope
 
-## Existing Tools
+flowscope sits next to established tools in this space. This page describes what common
+alternatives cover and where flowscope adds value.
 
-| Tool | Focus | Gap |
-|------|-------|-----|
-| Apache Airflow | Pipeline orchestration | No offline analysis, no information theory |
-| dbt | Data transformation | No queueing theory, no bottleneck detection |
-| Great Expectations | Data validation | No predictive analytics, no graph analysis |
-| Pandas Profiling | Data profiling | No formal methods, no SLA compliance |
-| Deequ | Data quality | No transfer entropy, no causal inference |
+## Capability comparison
 
-## flowscope's Unique Value
+| Capability | flowscope | Typical alternative |
+| --- | :---: | :---: |
+| Queueing and information-theory metrics | Yes | No |
+| Runs fully offline with zero dependencies | Yes | Cloud pipeline service |
+| Formal invariant and SLA checks | Yes | Rarely |
 
-1. **Zero Dependencies**: Pure Node.js, no npm packages
-2. **Offline-First**: No cloud, no database, no external service
-3. **Information Theory**: Shannon, Rényi, Tsallis entropy; KL/JS divergence; mutual information; transfer entropy
-4. **Queueing Theory**: M/M/1, M/M/c, M/G/1 models; bottleneck detection; backpressure
-5. **Graph Theory**: Pipeline DAG; topological sort; cycle detection; critical path; betweenness centrality
-6. **Formal Methods**: Invariant checking; SLA compliance; data contract validation
-7. **Predictive Analytics**: Performance prediction; throughput forecasting; capacity planning
-8. **Data Profiling**: Schema drift; quality scoring; field profiling
+## The gap this project closes
 
-## Gap Summary
+Data pipelines are complex, and finding the bottleneck is hard. flowscope analyzes your pipeline offline — no cloud, no database, no external service. It profiles data, detects bottlenecks, computes information-theoretic measures, and validates invariants.
 
-flowscope fills the gap between data pipeline orchestration (Airflow) and data validation (Great Expectations) by providing offline, theory-backed analysis of data flow characteristics.
+## What is intentionally out of scope
+
+- No hosted service, user accounts, or cloud sync.
+- No telemetry: all analysis runs locally on your machine.
+- Input formats and languages are limited to those listed in the README.
+
+## Status
+
+This gap analysis is reviewed with each release. Comments and corrections are welcome in
+[Discussions](https://github.com/nikhilgiri047/flowscope/discussions).
