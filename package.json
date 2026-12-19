@@ -1,0 +1,18 @@
+{
+  "name": "flowscope",
+  "version": "1.0.0",
+  "description": "Offline data flow and pipeline analyzer: profile data pipelines, detect bottlenecks, compute information flow, validate invariants",
+  "main": "src/index.js",
+  "bin": {
+    "flowscope": "src/cli.js"
+  },
+  "scripts": {
+    "test": "node tests/run.js",
+    "start": "node src/server.js",
+    "cli": "node src/cli.js"
+  },
+  "keywords": ["data-flow", "pipeline", "profiling", "information-theory", "queueing", "graph-theory", "formal-methods", "predictive-analytics", "zero-dependencies"],
+  "author": "nikhilgiri047",
+  "license": "MIT",
+  "dependencies": {}
+}

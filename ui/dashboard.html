@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>flowscope - Data Flow & Pipeline Analyzer</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e17;
+    --surface: #111827;
+    --surface2: #1a2332;
+    --border: #1f2937;
+    --text: #e2e8f0;
+    --text-muted: #94a3b8;
+    --accent: #06b6d4;
+    --accent2: #8b5cf6;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+  }
+  .light {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface2: #f1f5f9;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --text-muted: #64748b;
+    --accent: #0891b2;
+    --accent2: #7c3aed;
+    --success: #059669;
+    --warning: #d97706;
+    --danger: #dc2626;
+  }
+  body { font-family: 'Outfit', sans-serif; background: var(--bg); color: var(--text); }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .card-hover:hover { border-color: var(--accent); }
+  .btn { padding: 8px 16px; border-radius: 8px; font-weight: 500; transition: all 0.2s; cursor: pointer; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: var(--accent); }
+  .tab { padding: 10px 20px; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; color: var(--text-muted); }
+  .tab.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .tab:hover { color: var(--text); }
+  .input { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; color: var(--text); width: 100%; }
+  .input:focus { outline: none; border-color: var(--accent); }
+  .badge { padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+  .badge-success { background: rgba(16,185,129,0.15); color: var(--success); }
+  .badge-warning { background: rgba(245,158,11,0.15); color: var(--warning); }
+  .badge-danger { background: rgba(239,68,68,0.15); color: var(--danger); }
+  .badge-info { background: rgba(6,182,212,0.15); color: var(--accent); }
+  .stat-value { font-size: 2rem; font-weight: 700; line-height: 1; }
+  .chart-container { position: relative; height: 200px; }
+  .glow { box-shadow: 0 0 20px rgba(6,182,212,0.1); }
+  .animate-in { animation: fadeIn 0.3s ease-out; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+</style>
+</head>
+<body class="min-h-screen">
+
+<!-- Header -->
+<header class="border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-sm sticky top-0 z-50">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-violet-500 flex items-center justify-center">
+        <span class="text-white font-bold text-sm">FS</span>
+      </div>
+      <div>
+        <h1 class="text-lg font-bold">flowscope</h1>
+        <p class="text-xs text-[var(--text-muted)]">Data Flow & Pipeline Analyzer</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="toggleTheme()" class="btn btn-secondary text-sm">
+        <span id="theme-icon">🌙</span>
+      </button>
+      <button onclick="showHelp()" class="btn btn-secondary text-sm">?</button>
+    </div>
+  </div>
+</header>
+
+<!-- Main Content -->
+<main class="max-w-7xl mx-auto px-4 py-6">
+  <!-- Tabs -->
+  <div class="flex gap-1 mb-6 border-b border-[var(--border)] overflow-x-auto">
+    <div class="tab active" data-tab="analyze" onclick="switchTab('analyze')">Analyze</div>
+    <div class="tab" data-tab="profile" onclick="switchTab('profile')">Profile</div>
+    <div class="tab" data-tab="queueing" onclick="switchTab('queueing')">Queueing</div>
+    <div class="tab" data-tab="graph" onclick="switchTab('graph')">Graph</div>
+    <div class="tab" data-tab="stats" onclick="switchTab('stats')">Statistics</div>
+    <div class="tab" data-tab="formal" onclick="switchTab('formal')">Formal</div>
+    <div class="tab" data-tab="predict" onclick="switchTab('predict')">Predictive</div>
+  </div>
+
+  <!-- Analyze Tab -->
+  <div id="tab-analyze" class="tab-content animate-in">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">Pipeline Configuration</h2>
+        <textarea id="pipeline-input" class="input mono text-sm" rows="12" placeholder='{"stages": [{"name": "ingest", "arrivalRate": 10, "serviceRate": 20, "servers": 1, "dependencies": ["process"], "processingTime": 2}, {"name": "process", "arrivalRate": 10, "serviceRate": 5, "servers": 1, "dependencies": ["output"], "processingTime": 5}, {"name": "output", "arrivalRate": 10, "serviceRate": 30, "servers": 1, "dependencies": [], "processingTime": 1}], "data": [{"latency": 10}, {"latency": 20}, {"latency": 30}], "arrivalRate": 10, "serviceRate": 20, "slaThreshold": 100}'></textarea>
+        <div class="mt-4 flex gap-2">
+          <button onclick="analyzePipeline()" class="btn btn-primary">Analyze Pipeline</button>
+          <button onclick="loadExample()" class="btn btn-secondary">Load Example</button>
+        </div>
+      </div>
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">Analysis Results</h2>
+        <div id="analyze-results" class="space-y-4">
+          <p class="text-[var(--text-muted)] text-sm">Enter a pipeline configuration and click Analyze.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile Tab -->
+  <div id="tab-profile" class="tab-content hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">Data Input</h2>
+        <textarea id="profile-input" class="input mono text-sm" rows="12" placeholder='[{"name": "Alice", "age": 30, "score": 85}, {"name": "Bob", "age": 25, "score": 92}, {"name": "Charlie", "age": 35, "score": 78}]'></textarea>
+        <div class="mt-4 flex gap-2">
+          <button onclick="profileData()" class="btn btn-primary">Profile Data</button>
+          <button onclick="loadProfileExample()" class="btn btn-secondary">Load Example</button>
+        </div>
+      </div>
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">Profile Results</h2>
+        <div id="profile-results" class="space-y-4">
+          <p class="text-[var(--text-muted)] text-sm">Enter data and click Profile.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Queueing Tab -->
+  <div id="tab-queueing" class="tab-content hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">M/M/1 Queue</h2>
+        <div class="space-y-3">
+          <div><label class="text-sm text-[var(--text-muted)]">Arrival Rate (λ)</label><input id="mm1-arrival" type="number" class="input" value="10"></div>
+          <div><label class="text-sm text-[var(--text-muted)]">Service Rate (μ)</label><input id="mm1-service" type="number" class="input" value="20"></div>
+          <button onclick="calcMM1()" class="btn btn-primary w-full">Calculate</button>
+        </div>
+        <div id="mm1-results" class="mt-4 space-y-2"></div>
+      </div>
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">M/M/c Queue</h2>
+        <div class="space-y-3">
+          <div><label class="text-sm text-[var(--text-muted)]">Arrival Rate (λ)</label><input id="mmc-arrival" type="number" class="input" value="10"></div>
+          <div><label class="text-sm text-[var(--text-muted)]">Service Rate (μ)</label><input id="mmc-service" type="number" class="input" value="5"></div>
+          <div><label class="text-sm text-[var(--text-muted)]">Servers (c)</label><input id="mmc-servers" type="number" class="input" value="3"></div>
+          <button onclick="calcMMC()" class="btn btn-primary w-full">Calculate</button>
+        </div>
+        <div id="mmc-results" class="mt-4 space-y-2"></div>
+      </div>
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">M/G/1 Queue</h2>
+        <div class="space-y-3">
+          <div><label class="text-sm text-[var(--text-muted)]">Arrival Rate (λ)</label><input id="mg1-arrival" type="number" class="input" value="10"></div>
+          <div><label class="text-sm text-[var(--text-muted)]">Service Rate (μ)</label><input id="mg1-service" type="number" class="input" value="20"></div>
+          <div><label class="text-sm text-[var(--text-muted)]">Variance (σ²)</label><input id="mg1-variance" type="number" class="input" value="0.5" step="0.1"></div>
+          <button onclick="calcMG1()" class="btn btn-primary w-full">Calculate</button>
+        </div>
+        <div id="mg1-results" class="mt-4 space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Graph Tab -->
+  <div id="tab-graph" class="tab-content hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">Pipeline Graph Input</h2>
+        <textarea id="graph-input" class="input mono text-sm" rows="10" placeholder='{"api": ["db", "cache"], "db": ["storage"], "cache": [], "storage": []}'></textarea>
+        <div class="mt-4 flex gap-2">
+          <button onclick="analyzeGraph()" class="btn btn-primary">Analyze Graph</button>
+          <button onclick="loadGraphExample()" class="btn btn-secondary">Load Example</button>
+        </div>
+      </div>
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">Graph Results</h2>
+        <div id="graph-results" class="space-y-4">
+          <p class="text-[var(--text-muted)] text-sm">Enter a graph and click Analyze.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats Tab -->
+  <div id="tab-stats" class="tab-content hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">Data Input</h2>
+        <textarea id="stats-input" class="input mono text-sm" rows="8" placeholder="[10, 20, 30, 40, 50, 60, 70, 80, 90, 100]"></textarea>
+        <div class="mt-4 flex gap-2">
+          <button onclick="analyzeStats()" class="btn btn-primary">Analyze</button>
+          <button onclick="loadStatsExample()" class="btn btn-secondary">Load Example</button>
+        </div>
+      </div>
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">Statistical Results</h2>
+        <div id="stats-results" class="space-y-4">
+          <p class="text-[var(--text-muted)] text-sm">Enter data and click Analyze.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Formal Tab -->
+  <div id="tab-formal" class="tab-content hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">SLA Compliance Check</h2>
+        <div class="space-y-3">
+          <div><label class="text-sm text-[var(--text-muted)]">Latencies (comma-separated)</label><input id="sla-latencies" type="text" class="input" value="10, 20, 30, 40, 50"></div>
+          <div><label class="text-sm text-[var(--text-muted)]">SLA Threshold (ms)</label><input id="sla-threshold" type="number" class="input" value="100"></div>
+          <div><label class="text-sm text-[var(--text-muted)]">Percentile</label><input id="sla-percentile" type="number" class="input" value="99"></div>
+          <button onclick="checkSLA()" class="btn btn-primary w-full">Check SLA</button>
+        </div>
+        <div id="sla-results" class="mt-4 space-y-2"></div>
+      </div>
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">Invariant Check</h2>
+        <div class="space-y-3">
+          <div><label class="text-sm text-[var(--text-muted)]">State (JSON)</label><input id="inv-state" type="text" class="input mono text-sm" value='{"p99": 50, "mean": 30}'></div>
+          <div><label class="text-sm text-[var(--text-muted)]">Invariants (JSON)</label><input id="inv-rules" type="text" class="input mono text-sm" value='{"p99": {"max": 100}, "mean": {"max": 50}}'></div>
+          <button onclick="checkInvariants()" class="btn btn-primary w-full">Check Invariants</button>
+        </div>
+        <div id="inv-results" class="mt-4 space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Predict Tab -->
+  <div id="tab-predict" class="tab-content hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">Performance Prediction</h2>
+        <div class="space-y-3">
+          <div><label class="text-sm text-[var(--text-muted)]">Latencies (comma-separated)</label><input id="pred-latencies" type="text" class="input" value="10, 12, 15, 18, 22, 28, 35, 45, 58, 75"></div>
+          <button onclick="predictPerf()" class="btn btn-primary w-full">Predict</button>
+        </div>
+        <div id="pred-results" class="mt-4 space-y-2"></div>
+      </div>
+      <div class="card p-6">
+        <h2 class="text-lg font-semibold mb-4">Capacity Planning</h2>
+        <div class="space-y-3">
+          <div><label class="text-sm text-[var(--text-muted)]">Current Load</label><input id="cap-load" type="number" class="input" value="100"></div>
+          <div><label class="text-sm text-[var(--text-muted)]">Growth Rate (%)</label><input id="cap-growth" type="number" class="input" value="10"></div>
+          <div><label class="text-sm text-[var(--text-muted)]">Max Capacity</label><input id="cap-max" type="number" class="input" value="1000"></div>
+          <button onclick="planCapacity()" class="btn btn-primary w-full">Plan</button>
+        </div>
+        <div id="cap-results" class="mt-4 space-y-2"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- Footer -->
+<footer class="border-t border-[var(--border)] mt-12 py-6 text-center text-sm text-[var(--text-muted)]">
+  <p>flowscope v1.0.0 — Offline Data Flow & Pipeline Analyzer — Zero Dependencies</p>
+  <p class="mt-1">Built with information theory, queueing theory, graph theory, and formal methods</p>
+</footer>
+
+<script>
+// State
+let currentTheme = localStorage.getItem('theme') || 'dark';
+
+// Theme
+function toggleTheme() {
+  currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+  document.documentElement.className = currentTheme;
+  localStorage.setItem('theme', currentTheme);
+  document.getElementById('theme-icon').textContent = currentTheme === 'dark' ? '🌙' : '☀️';
+}
+if (currentTheme === 'light') toggleTheme();
+
+// Tab switching
+function switchTab(tab) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+  document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.remove('hidden');
+  document.querySelector(`[data-tab="${tab}"]`).classList.add('active');
+}
+
+// Utility
+function renderKV(obj, container) {
+  const el = document.getElementById(container);
+  let html = '';
+  Object.entries(obj).forEach(([k, v]) => {
+    if (typeof v === 'object' && v !== null) {
+      html += `<div class="mb-2"><span class="text-sm font-medium text-[var(--accent)]">${k}</span><div class="ml-4 mt-1">${renderKVHtml(v)}</div></div>`;
+    } else {
+      html += `<div class="flex justify-between py-1 border-b border-[var(--border)]/50"><span class="text-sm text-[var(--text-muted)]">${k}</span><span class="text-sm font-medium mono">${typeof v === 'number' ? v.toLocaleString() : v}</span></div>`;
+    }
+  });
+  el.innerHTML = html || '<p class="text-sm text-[var(--text-muted)]">No results</p>';
+}
+
+function renderKVHtml(obj) {
+  if (Array.isArray(obj)) {
+    return obj.map((item, i) => `<div class="text-sm py-1">${typeof item === 'object' ? JSON.stringify(item) : item}</div>`).join('');
+  }
+  return Object.entries(obj).map(([k, v]) => {
+    if (typeof v === 'object' && v !== null) return `<div class="ml-2"><span class="text-xs text-[var(--accent2)]">${k}:</span> ${renderKVHtml(v)}</div>`;
+    return `<div class="flex justify-between py-0.5"><span class="text-xs text-[var(--text-muted)]">${k}</span><span class="text-xs mono">${typeof v === 'number' ? v.toLocaleString() : v}</span></div>`;
+  }).join('');
+}
+
+function formatResult(data) {
+  if (typeof data === 'object') return JSON.stringify(data, null, 2);
+  return String(data);
+}
+
+// Analyze
+function analyzePipeline() {
+  try {
+    const input = JSON.parse(document.getElementById('pipeline-input').value);
+    const report = generateFlowReport(input);
+    const el = document.getElementById('analyze-results');
+    let html = '';
+    if (report.pipeline) {
+      html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Pipeline</h3>`;
+      html += `<p class="text-sm">Stages: ${report.pipeline.stageCount}</p>`;
+      html += `<p class="text-sm">Order: ${report.pipeline.topologicalOrder.join(' → ')}</p>`;
+      html += `<p class="text-sm">Cycle: ${report.pipeline.hasCycle ? 'Yes ⚠️' : 'No ✓'}</p>`;
+      html += `<p class="text-sm">Critical Path: ${report.pipeline.criticalPath.path.join(' → ')} (${report.pipeline.criticalPath.length})</p>`;
+      html += `<p class="text-sm">Bottleneck: ${report.pipeline.bottlenecks.bottleneckStage} (${report.pipeline.bottlenecks.maxUtilization}%)</p>`;
+      html += `</div>`;
+    }
+    if (report.data) {
+      html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Data Quality</h3>`;
+      html += `<p class="text-sm">Score: ${report.data.quality.score}/100</p>`;
+      html += `<p class="text-sm">Records: ${report.data.quality.recordCount}</p>`;
+      html += `<p class="text-sm">Issues: ${report.data.quality.issues.length}</p>`;
+      html += `</div>`;
+    }
+    if (report.queueing) {
+      html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Queueing</h3>`;
+      html += `<p class="text-sm">Stable: ${report.queueing.mm1.stable ? 'Yes ✓' : 'No ⚠️'}</p>`;
+      html += `<p class="text-sm">Utilization: ${report.queueing.mm1.utilization}%</p>`;
+      html += `<p class="text-sm">Avg in Queue: ${report.queueing.mm1.avgInQueue}</p>`;
+      html += `</div>`;
+    }
+    if (report.sla) {
+      html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">SLA</h3>`;
+      html += `<p class="text-sm">Status: ${report.sla.status}</p>`;
+      html += `<p class="text-sm">Violations: ${report.sla.violations}</p>`;
+      html += `<p class="text-sm">P${report.sla.percentile}: ${report.sla.percentileValue}ms</p>`;
+      html += `</div>`;
+    }
+    el.innerHTML = html || '<p class="text-sm text-[var(--text-muted)]">No results</p>';
+  } catch (e) {
+    document.getElementById('analyze-results').innerHTML = `<p class="text-sm text-[var(--danger)]">Error: ${e.message}</p>`;
+  }
+}
+
+function loadExample() {
+  document.getElementById('pipeline-input').value = JSON.stringify({
+    stages: [
+      { name: "ingest", arrivalRate: 10, serviceRate: 20, servers: 1, dependencies: ["process"], processingTime: 2 },
+      { name: "process", arrivalRate: 10, serviceRate: 5, servers: 1, dependencies: ["output"], processingTime: 5 },
+      { name: "output", arrivalRate: 10, serviceRate: 30, servers: 1, dependencies: [], processingTime: 1 }
+    ],
+    data: [{ latency: 10 }, { latency: 20 }, { latency: 30 }],
+    arrivalRate: 10, serviceRate: 20, slaThreshold: 100
+  }, null, 2);
+}
+
+// Profile
+function profileData() {
+  try {
+    const input = JSON.parse(document.getElementById('profile-input').value);
+    const profile = profileDataFn(input);
+    const el = document.getElementById('profile-results');
+    let html = `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Overview</h3>`;
+    html += `<p class="text-sm">Records: ${profile.count}</p>`;
+    html += `<p class="text-sm">Fields: ${profile.fieldCount}</p></div>`;
+    Object.entries(profile.fields).forEach(([name, info]) => {
+      html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">${name}</h3>`;
+      html += `<p class="text-sm">Type: ${info.type}</p>`;
+      html += `<p class="text-sm">Null Rate: ${info.nullRate}%</p>`;
+      html += `<p class="text-sm">Unique: ${info.uniqueCount} (${info.cardinality}%)</p>`;
+      html += `<p class="text-sm">Entropy: ${info.entropy}</p></div>`;
+    });
+    const quality = dataQualityScore(input);
+    html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Quality Score</h3>`;
+    html += `<p class="text-sm">Score: ${quality.score}/100</p>`;
+    html += `<p class="text-sm">Issues: ${quality.issues.length}</p></div>`;
+    el.innerHTML = html;
+  } catch (e) {
+    document.getElementById('profile-results').innerHTML = `<p class="text-sm text-[var(--danger)]">Error: ${e.message}</p>`;
+  }
+}
+
+function loadProfileExample() {
+  document.getElementById('profile-input').value = JSON.stringify([
+    { name: "Alice", age: 30, score: 85 },
+    { name: "Bob", age: 25, score: 92 },
+    { name: "Charlie", age: 35, score: 78 },
+    { name: "Diana", age: 28, score: 88 }
+  ], null, 2);
+}
+
+// Queueing
+function calcMM1() {
+  const arr = parseFloat(document.getElementById('mm1-arrival').value);
+  const svc = parseFloat(document.getElementById('mm1-service').value);
+  const r = mm1Queue(arr, svc);
+  const el = document.getElementById('mm1-results');
+  el.innerHTML = `<div class="space-y-1 text-sm">
+    <div class="flex justify-between"><span>Stable</span><span class="${r.stable ? 'text-[var(--success)]' : 'text-[var(--danger)]'}">${r.stable ? 'Yes' : 'No'}</span></div>
+    <div class="flex justify-between"><span>Utilization</span><span>${r.utilization}%</span></div>
+    <div class="flex justify-between"><span>Avg in System</span><span>${r.avgInSystem}</span></div>
+    <div class="flex justify-between"><span>Avg in Queue</span><span>${r.avgInQueue}</span></div>
+    <div class="flex justify-between"><span>Avg Wait Time</span><span>${r.avgWaitTime}</span></div>
+    <div class="flex justify-between"><span>Avg Response Time</span><span>${r.avgResponseTime}</span></div>
+  </div>`;
+}
+
+function calcMMC() {
+  const arr = parseFloat(document.getElementById('mmc-arrival').value);
+  const svc = parseFloat(document.getElementById('mmc-service').value);
+  const srv = parseInt(document.getElementById('mmc-servers').value);
+  const r = mmcQueue(arr, svc, srv);
+  const el = document.getElementById('mmc-results');
+  el.innerHTML = `<div class="space-y-1 text-sm">
+    <div class="flex justify-between"><span>Stable</span><span class="${r.stable ? 'text-[var(--success)]' : 'text-[var(--danger)]'}">${r.stable ? 'Yes' : 'No'}</span></div>
+    <div class="flex justify-between"><span>Servers</span><span>${r.servers}</span></div>
+    <div class="flex justify-between"><span>Utilization</span><span>${r.utilization}%</span></div>
+    <div class="flex justify-between"><span>Avg in Queue</span><span>${r.avgInQueue}</span></div>
+    <div class="flex justify-between"><span>Avg in System</span><span>${r.avgInSystem}</span></div>
+  </div>`;
+}
+
+function calcMG1() {
+  const arr = parseFloat(document.getElementById('mg1-arrival').value);
+  const svc = parseFloat(document.getElementById('mg1-service').value);
+  const var_ = parseFloat(document.getElementById('mg1-variance').value);
+  const r = mg1Queue(arr, svc, var_);
+  const el = document.getElementById('mg1-results');
+  el.innerHTML = `<div class="space-y-1 text-sm">
+    <div class="flex justify-between"><span>Stable</span><span class="${r.stable ? 'text-[var(--success)]' : 'text-[var(--danger)]'}">${r.stable ? 'Yes' : 'No'}</span></div>
+    <div class="flex justify-between"><span>Model</span><span>${r.model}</span></div>
+    <div class="flex justify-between"><span>Utilization</span><span>${r.utilization}%</span></div>
+    <div class="flex justify-between"><span>Avg in Queue</span><span>${r.avgInQueue}</span></div>
+    <div class="flex justify-between"><span>Avg in System</span><span>${r.avgInSystem}</span></div>
+  </div>`;
+}
+
+// Graph
+function analyzeGraph() {
+  try {
+    const input = JSON.parse(document.getElementById('graph-input').value);
+    const graph = new Map(Object.entries(input));
+    const topo = topologicalSort(graph);
+    const cp = criticalPath(graph, {});
+    const bc = betweennessCentrality(graph);
+    const cycles = detectCycles(graph);
+    const impact = dependencyImpact(graph, 10);
+    const el = document.getElementById('graph-results');
+    let html = '';
+    html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Topological Sort</h3><p class="text-sm">${topo.sorted.join(' → ')}</p><p class="text-sm">Has Cycle: ${topo.hasCycle ? 'Yes ⚠️' : 'No ✓'}</p></div>`;
+    html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Critical Path</h3><p class="text-sm">${cp.path.join(' → ')} (length: ${cp.length})</p></div>`;
+    html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Cycles</h3><p class="text-sm">${cycles.length === 0 ? 'None ✓' : cycles.map(c => c.join(' → ')).join(', ')}</p></div>`;
+    html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Betweenness Centrality</h3>`;
+    Object.entries(bc).forEach(([k, v]) => { html += `<p class="text-sm">${k}: ${v}</p>`; });
+    html += `</div>`;
+    html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Dependency Impact</h3>`;
+    impact.forEach((v, k) => { html += `<p class="text-sm">${k}: ${v.impact} (${v.reachableNodes} nodes)</p>`; });
+    html += `</div>`;
+    el.innerHTML = html;
+  } catch (e) {
+    document.getElementById('graph-results').innerHTML = `<p class="text-sm text-[var(--danger)]">Error: ${e.message}</p>`;
+  }
+}
+
+function loadGraphExample() {
+  document.getElementById('graph-input').value = JSON.stringify({ "api": ["db", "cache"], "db": ["storage"], "cache": [], "storage": [] }, null, 2);
+}
+
+// Stats
+function analyzeStats() {
+  try {
+    const input = JSON.parse(document.getElementById('stats-input').value);
+    const percentiles = allPercentiles(input);
+    const zsa = zScoreAnomaly(input, 3);
+    const iqr = iqrOutliers(input);
+    const fit = distributionFit(input);
+    const el = document.getElementById('stats-results');
+    let html = '';
+    html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Percentiles</h3>`;
+    Object.entries(percentiles).forEach(([k, v]) => { html += `<p class="text-sm">${k}: ${v}</p>`; });
+    html += `</div>`;
+    html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Distribution Fit</h3>`;
+    html += `<p class="text-sm">Best Fit: ${fit.bestFit}</p>`;
+    html += `<p class="text-sm">Mean: ${fit.mean}, Std: ${fit.std}</p>`;
+    html += `<p class="text-sm">Skewness: ${fit.skewness}, Kurtosis: ${fit.kurtosis}</p></div>`;
+    html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Anomalies (Z-Score)</h3>`;
+    zsa.forEach(z => { if (z.isAnomaly) html += `<p class="text-sm text-[var(--warning)]">Index ${z.index}: ${z.value} (z=${z.zScore})</p>`; });
+    if (!zsa.some(z => z.isAnomaly)) html += `<p class="text-sm text-[var(--success)]">No anomalies detected</p>`;
+    html += `</div>`;
+    html += `<div class="card p-4 bg-[var(--surface2)]"><h3 class="font-semibold mb-2">Outliers (IQR)</h3>`;
+    iqr.forEach(o => { if (o.isOutlier) html += `<p class="text-sm text-[var(--warning)]">Index ${o.index}: ${o.value}</p>`; });
+    if (!iqr.some(o => o.isOutlier)) html += `<p class="text-sm text-[var(--success)]">No outliers detected</p>`;
+    html += `</div>`;
+    el.innerHTML = html;
+  } catch (e) {
+    document.getElementById('stats-results').innerHTML = `<p class="text-sm text-[var(--danger)]">Error: ${e.message}</p>`;
+  }
+}
+
+function loadStatsExample() {
+  document.getElementById('stats-input').value = '[10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 150, 200]';
+}
+
+// Formal
+function checkSLA() {
+  const latencies = document.getElementById('sla-latencies').value.split(',').map(s => parseFloat(s.trim()));
+  const threshold = parseFloat(document.getElementById('sla-threshold').value);
+  const pct = parseInt(document.getElementById('sla-percentile').value);
+  const r = slaCompliance(latencies, threshold, pct);
+  const el = document.getElementById('sla-results');
+  el.innerHTML = `<div class="space-y-1 text-sm">
+    <div class="flex justify-between"><span>Status</span><span class="${r.compliant ? 'text-[var(--success)]' : 'text-[var(--danger)]'}">${r.status}</span></div>
+    <div class="flex justify-between"><span>Violations</span><span>${r.violations} (${r.violationRate}%)</span></div>
+    <div class="flex justify-between"><span>P${r.percentile}</span><span>${r.percentileValue}ms</span></div>
+    <div class="flex justify-between"><span>Threshold</span><span>${r.slaThreshold}ms</span></div>
+  </div>`;
+}
+
+function checkInvariants() {
+  try {
+    const state = JSON.parse(document.getElementById('inv-state').value);
+    const rules = JSON.parse(document.getElementById('inv-rules').value);
+    const r = checkInvariantsFn(state, rules);
+    const el = document.getElementById('inv-results');
+    el.innerHTML = `<div class="space-y-1 text-sm">
+      <div class="flex justify-between"><span>Verified</span><span class="${r.verified ? 'text-[var(--success)]' : 'text-[var(--danger)]'}">${r.verified ? 'Yes ✓' : 'No ✗'}</span></div>
+      <div class="flex justify-between"><span>Checked</span><span>${r.checkedCount}</span></div>
+      <div class="flex justify-between"><span>Violations</span><span>${r.violations.length}</span></div>
+      ${r.violations.map(v => `<p class="text-xs text-[var(--danger)]">${v.key}: ${v.rule} (${v.value} vs ${v.threshold})</p>`).join('')}
+    </div>`;
+  } catch (e) {
+    document.getElementById('inv-results').innerHTML = `<p class="text-sm text-[var(--danger)]">Error: ${e.message}</p>`;
+  }
+}
+
+// Predict
+function predictPerf() {
+  const latencies = document.getElementById('pred-latencies').value.split(',').map(s => parseFloat(s.trim()));
+  const r = performancePrediction(latencies);
+  const el = document.getElementById('pred-results');
+  el.innerHTML = `<div class="space-y-1 text-sm">
+    <div class="flex justify-between"><span>Prediction</span><span class="${r.prediction === 'degrading' ? 'text-[var(--danger)]' : r.prediction === 'improving' ? 'text-[var(--success)]' : 'text-[var(--accent)]'}">${r.prediction}</span></div>
+    <div class="flex justify-between"><span>Trend</span><span>${r.trend}</span></div>
+    <div class="flex justify-between"><span>Predicted Next</span><span>${r.predictedNext}</span></div>
+    <div class="flex justify-between"><span>Confidence (R²)</span><span>${r.confidence}</span></div>
+  </div>`;
+}
+
+function planCapacity() {
+  const load = parseFloat(document.getElementById('cap-load').value);
+  const growth = parseFloat(document.getElementById('cap-growth').value);
+  const max = parseFloat(document.getElementById('cap-max').value);
+  const r = capacityPlanning(load, growth, max);
+  const el = document.getElementById('cap-results');
+  el.innerHTML = `<div class="space-y-1 text-sm">
+    <div class="flex justify-between"><span>Recommendation</span><span class="${r.recommendation === 'scale_now' ? 'text-[var(--danger)]' : r.recommendation === 'plan_scaling' ? 'text-[var(--warning)]' : 'text-[var(--success)]'}">${r.recommendation}</span></div>
+    <div class="flex justify-between"><span>Months to Warning</span><span>${r.monthsToWarning || 'N/A'}</span></div>
+    <div class="flex justify-between"><span>Months to Capacity</span><span>${r.monthsToCapacity || 'N/A'}</span></div>
+    <div class="flex justify-between"><span>Projected Load</span><span>${r.projectedLoad}</span></div>
+  </div>`;
+}
+
+function showHelp() {
+  alert('flowscope - Offline Data Flow & Pipeline Analyzer\n\nKeyboard shortcuts:\n- 1-7: Switch tabs\n- Ctrl+Enter: Run analysis\n\nAll computation runs locally in your browser.');
+}
+
+// Embedded functions (mirrors of advanced.js for client-side use)
+function shannonEntropy(values) {
+  if (!values || values.length === 0) return 0;
+  const counts = {};
+  values.forEach(v => { counts[v] = (counts[v] || 0) + 1; });
+  const total = values.length;
+  let entropy = 0;
+  Object.values(counts).forEach(c => { const p = c / total; if (p > 0) entropy -= p * Math.log2(p); });
+  return Math.round(entropy * 10000) / 10000;
+}
+
+function mm1Queue(arrivalRate, serviceRate) {
+  const rho = arrivalRate / serviceRate;
+  const stable = rho < 1;
+  if (!stable) return { stable: false, utilization: rho * 100, avgInSystem: Infinity, avgInQueue: Infinity, avgWaitTime: Infinity, avgResponseTime: Infinity };
+  return { stable: true, utilization: Math.round(rho * 10000) / 100, avgInSystem: Math.round((rho / (1 - rho)) * 10000) / 10000, avgInQueue: Math.round((rho * rho / (1 - rho)) * 10000) / 10000, avgWaitTime: Math.round((rho / (serviceRate * (1 - rho))) * 10000) / 10000, avgResponseTime: Math.round((1 / (serviceRate * (1 - rho))) * 10000) / 10000 };
+}
+
+function mmcQueue(arrivalRate, serviceRate, servers) {
+  const rho = arrivalRate / (servers * serviceRate);
+  const stable = rho < 1;
+  if (!stable) return { stable: false, utilization: rho * 100, avgInQueue: Infinity, avgInSystem: Infinity };
+  const a = arrivalRate / serviceRate;
+  let p0sum = 0;
+  for (let k = 0; k < servers; k++) { p0sum += Math.pow(a, k) / factorial(k); }
+  p0sum += Math.pow(a, servers) / (factorial(servers) * (1 - rho));
+  const p0 = 1 / p0sum;
+  const pq = (Math.pow(a, servers) * p0) / (factorial(servers) * Math.pow(1 - rho, 2));
+  const lq = pq; const ls = lq + a;
+  return { stable: true, servers, utilization: Math.round(rho * 10000) / 100, avgInQueue: Math.round(lq * 10000) / 10000, avgInSystem: Math.round(ls * 10000) / 10000, avgWaitTime: Math.round((lq / arrivalRate) * 10000) / 10000, avgResponseTime: Math.round((ls / arrivalRate) * 10000) / 10000 };
+}
+
+function mg1Queue(arrivalRate, serviceRate, variance) {
+  const rho = arrivalRate / serviceRate;
+  const stable = rho < 1;
+  if (!stable) return { stable: false, utilization: rho * 100, avgInQueue: Infinity };
+  const cs = variance / Math.pow(1 / serviceRate, 2);
+  const lq = (rho * rho * (1 + cs)) / (2 * (1 - rho));
+  const ls = lq + rho;
+  return { stable: true, model: 'M/G/1', utilization: Math.round(rho * 10000) / 100, avgInQueue: Math.round(lq * 10000) / 10000, avgInSystem: Math.round(ls * 10000) / 10000, avgWaitTime: Math.round((lq / arrivalRate) * 10000) / 10000, avgResponseTime: Math.round((ls / arrivalRate) * 10000) / 10000 };
+}
+
+function factorial(n) { if (n <= 1) return 1; let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; }
+
+function topologicalSort(graph) {
+  const visited = new Set(); const result = []; const temp = new Set();
+  function visit(node) {
+    if (temp.has(node)) return false; if (visited.has(node)) return true;
+    temp.add(node);
+    const deps = graph.get(node) || [];
+    for (const dep of deps) { if (!visit(dep)) return false; }
+    temp.delete(node); visited.add(node); result.push(node); return true;
+  }
+  for (const node of graph.keys()) { if (!visited.has(node)) { if (!visit(node)) return { sorted: [], hasCycle: true }; } }
+  return { sorted: result.reverse(), hasCycle: false };
+}
+
+function detectCycles(graph) {
+  const visited = new Set(); const recStack = new Set(); const cycles = [];
+  function dfs(node, path) {
+    if (recStack.has(node)) { const cs = path.indexOf(node); cycles.push(path.slice(cs)); return; }
+    if (visited.has(node)) return;
+    visited.add(node); recStack.add(node);
+    const deps = graph.get(node) || [];
+    for (const dep of deps) dfs(dep, [...path, node]);
+    recStack.delete(node);
+  }
+  for (const node of graph.keys()) { if (!visited.has(node)) dfs(node, []); }
+  return cycles;
+}
+
+function criticalPath(graph, weights) {
+  const { sorted } = topologicalSort(graph);
+  if (sorted.length === 0) return { path: [], length: 0 };
+  const dist = new Map(); const prev = new Map();
+  sorted.forEach(node => { dist.set(node, (weights[node] || 1)); prev.set(node, null); });
+  sorted.forEach(node => {
+    const deps = graph.get(node) || [];
+    for (const dep of deps) {
+      if (dist.get(dep) + (weights[node] || 1) > dist.get(node)) { dist.set(node, dist.get(dep) + (weights[node] || 1)); prev.set(node, dep); }
+    }
+  });
+  let maxNode = sorted[0];
+  sorted.forEach(node => { if (dist.get(node) > dist.get(maxNode)) maxNode = node; });
+  const path = []; let current = maxNode;
+  while (current !== null) { path.unshift(current); current = prev.get(current); }
+  return { path, length: dist.get(maxNode) };
+}
+
+function betweennessCentrality(graph) {
+  const nodes = [...graph.keys()]; const centrality = new Map(); nodes.forEach(n => centrality.set(n, 0));
+  nodes.forEach(s => {
+    const stack = []; const pred = new Map(nodes.map(n => [n, []])); const sigma = new Map(nodes.map(n => [n, 0])); const dist = new Map(nodes.map(n => [n, -1]));
+    sigma.set(s, 1); dist.set(s, 0); const queue = [s];
+    while (queue.length > 0) {
+      const v = queue.shift(); stack.push(v);
+      const neighbors = graph.get(v) || [];
+      for (const w of neighbors) {
+        if (dist.get(w) < 0) { queue.push(w); dist.set(w, dist.get(v) + 1); }
+        if (dist.get(w) === dist.get(v) + 1) { sigma.set(w, sigma.get(w) + sigma.get(v)); pred.get(w).push(v); }
+      }
+    }
+    const delta = new Map(nodes.map(n => [n, 0]));
+    while (stack.length > 0) {
+      const w = stack.pop();
+      pred.get(w).forEach(v => { delta.set(v, delta.get(v) + (sigma.get(v) / sigma.get(w)) * (1 + delta.get(w))); });
+      if (w !== s) centrality.set(w, centrality.get(w) + delta.get(w));
+    }
+  });
+  const result = {}; centrality.forEach((v, k) => { result[k] = Math.round(v * 10000) / 10000; }); return result;
+}
+
+function dependencyImpact(graph, baseImpact) {
+  const impact = new Map(); const nodes = [...graph.keys()];
+  nodes.forEach(node => {
+    const visited = new Set(); const stack = [node]; let count = 0;
+    while (stack.length > 0) { const current = stack.pop(); if (visited.has(current)) continue; visited.add(current); count++; const deps = graph.get(current) || []; for (const dep of deps) { if (!visited.has(dep)) stack.push(dep); } }
+    impact.set(node, { impact: count * baseImpact, reachableNodes: count });
+  });
+  return impact;
+}
+
+function percentile(values, p) {
+  if (!values || values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const idx = (p / 100) * (sorted.length - 1);
+  const lower = Math.floor(idx); const upper = Math.ceil(idx); const weight = idx - lower;
+  return sorted[lower] * (1 - weight) + sorted[upper] * weight;
+}
+
+function allPercentiles(values) {
+  return { p50: Math.round(percentile(values, 50) * 100) / 100, p90: Math.round(percentile(values, 90) * 100) / 100, p95: Math.round(percentile(values, 95) * 100) / 100, p99: Math.round(percentile(values, 99) * 100) / 100, p999: Math.round(percentile(values, 99.9) * 100) / 100, min: Math.min(...values), max: Math.max(...values), mean: Math.round(values.reduce((a, b) => a + b, 0) / values.length * 100) / 100 };
+}
+
+function zScoreAnomaly(values, threshold) {
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const std = Math.sqrt(values.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / values.length);
+  return values.map((v, i) => ({ index: i, value: v, zScore: std === 0 ? 0 : Math.round(((v - mean) / std) * 10000) / 10000, isAnomaly: std === 0 ? false : Math.abs((v - mean) / std) > threshold }));
+}
+
+function iqrOutliers(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const q1 = percentile(sorted, 25); const q3 = percentile(sorted, 75); const iqr = q3 - q1;
+  const lower = q1 - 1.5 * iqr; const upper = q3 + 1.5 * iqr;
+  return values.map((v, i) => ({ index: i, value: v, isOutlier: v < lower || v > upper, bounds: { lower: Math.round(lower * 100) / 100, upper: Math.round(upper * 100) / 100 } }));
+}
+
+function distributionFit(values) {
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const variance = values.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / values.length;
+  const std = Math.sqrt(variance);
+  const skewness = values.reduce((s, v) => s + Math.pow((v - mean) / std, 3), 0) / values.length;
+  const kurtosis = values.reduce((s, v) => s + Math.pow((v - mean) / std, 4), 0) / values.length - 3;
+  let bestFit = 'normal';
+  if (Math.abs(skewness) > 1) bestFit = 'exponential';
+  if (Math.abs(kurtosis) > 2) bestFit = 'heavy-tailed';
+  return { mean: Math.round(mean * 100) / 100, variance: Math.round(variance * 100) / 100, std: Math.round(std * 100) / 100, skewness: Math.round(skewness * 10000) / 10000, kurtosis: Math.round(kurtosis * 10000) / 10000, bestFit };
+}
+
+function slaCompliance(latencies, slaThreshold, pct) {
+  const p = pct === 99 ? 99 : pct;
+  const pValue = percentile(latencies, p);
+  const violations = latencies.filter(l => l > slaThreshold).length;
+  const compliant = violations === 0 && pValue <= slaThreshold;
+  return { compliant, status: compliant ? 'COMPLIANT' : 'NON_COMPLIANT', percentile: p, percentileValue: Math.round(pValue * 100) / 100, slaThreshold, violations, violationRate: Math.round((violations / latencies.length) * 10000) / 100 };
+}
+
+function checkInvariantsFn(state, invariants) {
+  const violations = [];
+  Object.keys(invariants).forEach(key => {
+    const rule = invariants[key]; const value = state[key];
+    if (rule.min !== undefined && value < rule.min) violations.push({ key, rule: 'min', value, threshold: rule.min });
+    if (rule.max !== undefined && value > rule.max) violations.push({ key, rule: 'max', value, threshold: rule.max });
+    if (rule.equals !== undefined && value !== rule.equals) violations.push({ key, rule: 'equals', value, threshold: rule.equals });
+    if (rule.type !== undefined && typeof value !== rule.type) violations.push({ key, rule: 'type', value, threshold: rule.type });
+  });
+  return { verified: violations.length === 0, violations, checkedCount: Object.keys(invariants).length };
+}
+
+function profileDataFn(data) {
+  if (!data || data.length === 0) return { count: 0, fields: {} };
+  const fields = {}; const keys = Object.keys(data[0]);
+  keys.forEach(key => {
+    const values = data.map(row => row[key]);
+    const nonNull = values.filter(v => v !== null && v !== undefined);
+    const unique = new Set(values).size;
+    fields[key] = { type: typeof values[0], nullCount: values.length - nonNull.length, nullRate: Math.round(((values.length - nonNull.length) / values.length) * 10000) / 100, uniqueCount: unique, cardinality: Math.round((unique / values.length) * 10000) / 100, entropy: shannonEntropy(values.map(v => String(v))) };
+  });
+  return { count: data.length, fieldCount: keys.length, fields };
+}
+
+function dataQualityScore(data) {
+  if (!data || data.length === 0) return { score: 0, issues: [] };
+  const issues = []; let score = 100; const keys = Object.keys(data[0]);
+  keys.forEach(key => {
+    const values = data.map(row => row[key]);
+    const nullRate = values.filter(v => v === null || v === undefined || v === '').length / values.length;
+    if (nullRate > 0.1) { issues.push({ field: key, issue: 'high_null_rate', rate: Math.round(nullRate * 10000) / 100 }); score -= nullRate * 20; }
+    const unique = new Set(values).size;
+    if (unique === 1 && values.length > 1) { issues.push({ field: key, issue: 'constant_value' }); score -= 5; }
+  });
+  return { score: Math.max(0, Math.round(score)), issues, recordCount: data.length };
+}
+
+function performancePrediction(latencies) {
+  if (!latencies || latencies.length < 3) return { prediction: 'insufficient_data', trend: 0, confidence: 0 };
+  const n = latencies.length; const x = latencies.map((_, i) => i);
+  const meanX = x.reduce((a, b) => a + b, 0) / n; const meanY = latencies.reduce((a, b) => a + b, 0) / n;
+  let num = 0, den = 0;
+  for (let i = 0; i < n; i++) { num += (x[i] - meanX) * (latencies[i] - meanY); den += (x[i] - meanX) * (x[i] - meanX); }
+  const slope = den === 0 ? 0 : num / den; const intercept = meanY - slope * meanX; const predicted = slope * n + intercept;
+  let prediction = 'stable'; if (slope > 0.5) prediction = 'degrading'; else if (slope < -0.5) prediction = 'improving';
+  const r2 = 1 - latencies.reduce((s, v, i) => s + Math.pow(v - (slope * i + intercept), 2), 0) / latencies.reduce((s, v) => s + Math.pow(v - meanY, 2), 0);
+  return { prediction, trend: Math.round(slope * 10000) / 10000, intercept: Math.round(intercept * 100) / 100, predictedNext: Math.round(predicted * 100) / 100, confidence: Math.round(Math.max(0, r2) * 10000) / 10000 };
+}
+
+function capacityPlanning(currentLoad, growthRate, maxCapacity) {
+  let load = currentLoad; let month = 0; const months = [];
+  while (load < maxCapacity && month < 120) {
+    month++; load *= (1 + growthRate / 100);
+    if (load >= maxCapacity * 0.8) months.push({ month, load: Math.round(load * 100) / 100, utilization: Math.round((load / maxCapacity) * 10000) / 100, status: load >= maxCapacity ? 'exceeded' : 'warning' });
+  }
+  return { monthsToWarning: months.length > 0 ? months[0].month : null, monthsToCapacity: load >= maxCapacity ? month : null, projectedLoad: Math.round(load * 100) / 100, recommendation: months.length > 0 && months[0].month < 6 ? 'scale_now' : months.length > 0 ? 'plan_scaling' : 'adequate' };
+}
+
+function generateFlowReport(config) {
+  const { stages, data, arrivalRate, serviceRate, slaThreshold } = config;
+  const report = { timestamp: new Date().toISOString() };
+  if (stages) {
+    const graph = new Map(stages.map(s => [s.name, s.dependencies || []]));
+    const topo = topologicalSort(graph);
+    const cp = criticalPath(graph, Object.fromEntries(stages.map(s => [s.name, s.processingTime || 1])));
+    const bn = bottleneckDetection(stages);
+    report.pipeline = { stageCount: stages.length, topologicalOrder: topo.sorted, hasCycle: topo.hasCycle, criticalPath: cp, bottlenecks: bn };
+  }
+  if (data && data.length > 0) { report.data = { profile: profileDataFn(data), quality: dataQualityScore(data) }; }
+  if (arrivalRate && serviceRate) { report.queueing = { mm1: mm1Queue(arrivalRate, serviceRate), backpressure: { dropProbability: 0, effectiveThroughput: arrivalRate, utilization: Math.round((arrivalRate / serviceRate) * 10000) / 100, stable: arrivalRate / serviceRate < 1 } }; }
+  if (slaThreshold) {
+    const latencies = data ? data.map(d => d.latency || 0).filter(l => l > 0) : [];
+    if (latencies.length > 0) { report.sla = slaCompliance(latencies, slaThreshold); }
+  }
+  return report;
+}
+
+function bottleneckDetection(stages) {
+  const bottlenecks = []; let maxUtil = 0; let bottleneckStage = null;
+  stages.forEach((stage, i) => {
+    const util = stage.arrivalRate / (stage.servers * stage.serviceRate);
+    if (util > maxUtil) { maxUtil = util; bottleneckStage = stage.name || `stage-${i}`; }
+    if (util > 0.8) bottlenecks.push({ stage: stage.name || `stage-${i}`, utilization: Math.round(util * 10000) / 100, severity: util > 0.95 ? 'critical' : 'high' });
+  });
+  return { bottlenecks, bottleneckStage, maxUtilization: Math.round(maxUtil * 10000) / 100, total: stages.length };
+}
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key === 'Enter') {
+    const activeTab = document.querySelector('.tab.active').dataset.tab;
+    if (activeTab === 'analyze') analyzePipeline();
+    else if (activeTab === 'profile') profileData();
+    else if (activeTab === 'stats') analyzeStats();
+  }
+  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    const key = parseInt(e.key);
+    if (key >= 1 && key <= 7) {
+      const tabs = ['analyze', 'profile', 'queueing', 'graph', 'stats', 'formal', 'predict'];
+      if (tabs[key - 1]) switchTab(tabs[key - 1]);
+    }
+  }
+});
+</script>
+</body>
+</html>
